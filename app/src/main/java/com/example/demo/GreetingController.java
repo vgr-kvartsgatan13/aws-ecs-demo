@@ -10,6 +10,6 @@ public class GreetingController {
 
     @GetMapping("/greeting-base")
     public String greetingBase() {
-        return "Halloj";
+        return "Halloj från ECS";
     }
 }
