@@ -1,31 +1,31 @@
 variable "project_name" {
-  type        = string
+  type = string
 }
 
 variable "aws_region" {
-  type        = string
+  type = string
 }
 
 variable "vpc_id" {
-  type        = string
+  type = string
 }
 
 variable "public_subnets" {
-  type        = list(string)
+  type = list(string)
 }
 
 variable "private_subnets" {
-  type        = list(string)
+  type = list(string)
 }
 
 variable "ecs_cluster_name" {
-  type        = string
+  type = string
 }
 
 variable "ecs_execution_role_arn" {
-  type        = string
+  type = string
 }
 
 variable "ecr_repository_url" {
-  type        = string
+  type = string
 }

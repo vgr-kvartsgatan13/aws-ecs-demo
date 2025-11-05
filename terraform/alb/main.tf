@@ -58,7 +58,7 @@ resource "aws_lb_target_group" "app_tg" {
   port        = 8080
   protocol    = "HTTP"
   vpc_id      = var.vpc_id
-  target_type = "ip"   # 👈 detta är nyckeln för Fargate/awsvpc
+  target_type = "ip" # 👈 detta är nyckeln för Fargate/awsvpc
 
   health_check {
     path = "/actuator/health"
@@ -96,44 +96,44 @@ resource "aws_lb_listener" "https" {
 
 resource "aws_ecs_task_definition" "app" {
   family                   = "${var.project_name}-task"
-  network_mode              = "awsvpc"
-  requires_compatibilities  = ["FARGATE"]
-  cpu                       = 512
-  memory                    = 1024
-  execution_role_arn        = var.ecs_execution_role_arn
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = 512
+  memory                   = 1024
+  execution_role_arn       = var.ecs_execution_role_arn
 
-container_definitions = jsonencode([
-  {
-    name      = "app"
-    image     = "${var.ecr_repository_url}:latest"
-    essential = true
-    portMappings = [
-      {
-        containerPort = 8080
-        hostPort      = 8080
-      }
-    ]
-    environment = [
-      { name = "SPRING_PROFILES_ACTIVE", value = "prod" },
-      { name = "API_BASE_URL", value = "https://ecs.kvartsgatan13.se/api" }
-    ]
-    secrets = [
-      {
-        name      = "DB_PASSWORD"
-        valueFrom = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/ecs-demo/db-password"
-      }
-    ]
+  container_definitions = jsonencode([
+    {
+      name      = "app"
+      image     = "${var.ecr_repository_url}:latest"
+      essential = true
+      portMappings = [
+        {
+          containerPort = 8080
+          hostPort      = 8080
+        }
+      ]
+      environment = [
+        { name = "SPRING_PROFILES_ACTIVE", value = "prod" },
+        { name = "API_BASE_URL", value = "https://ecs.kvartsgatan13.se/api" }
+      ]
+      secrets = [
+        {
+          name      = "DB_PASSWORD"
+          valueFrom = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/ecs-demo/db-password"
+        }
+      ]
 
-    logConfiguration = {
-      logDriver = "awslogs",
-      options = {
-        awslogs-group         = "/ecs/${var.project_name}"
-        awslogs-region        = var.aws_region
-        awslogs-stream-prefix = "ecs"
+      logConfiguration = {
+        logDriver = "awslogs",
+        options = {
+          awslogs-group         = "/ecs/${var.project_name}"
+          awslogs-region        = var.aws_region
+          awslogs-stream-prefix = "ecs"
+        }
       }
     }
-  }
-])
+  ])
 }
 
 resource "aws_cloudwatch_log_group" "app" {
@@ -181,6 +181,6 @@ resource "aws_ecs_service" "app" {
 
   depends_on = [
     aws_lb_listener.https,
-    aws_lb_target_group.app_tg  # 👈 lägg till denna
+    aws_lb_target_group.app_tg # 👈 lägg till denna
   ]
 }
