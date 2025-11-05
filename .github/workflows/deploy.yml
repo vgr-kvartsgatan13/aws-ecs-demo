@@ -1,52 +1,73 @@
-name: Build and Deploy to AWS
+name: Build & Deploy to ECS on tag
 
 on:
   push:
-    branches: [ "main", "master" ]
-  workflow_dispatch: # gör att du kan köra den manuellt via GitHub UI
+    tags:
+      - 'v*'        # t.ex. v1.0.0
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ACCOUNT_ID: ${{ vars.ACCOUNT_ID }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+  ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+  IMAGE_TAG: ${{ github.ref_name }}  # t.ex. v1.2.3
+  IMAGE_URI: ${{ vars.ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ vars.ECR_REPOSITORY }}
 
 jobs:
-  build-and-deploy:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Check out
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Configure AWS credentials
+      - name: Ensure tag points to main
+        run: |
+          MAIN_SHA=$(git rev-parse origin/main)
+          TAG_SHA=$(git rev-parse $GITHUB_SHA)
+          if ! git merge-base --is-ancestor "$TAG_SHA" "$MAIN_SHA"; then
+            echo "Taggen pekar inte på main. Avbryter."
+            exit 1
+          fi
+
+      - name: Set up JDK (for Maven/Gradle build if needed)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build app (Maven)
+        working-directory: app
+        run: mvn -B -q -DskipTests package
+
+      - name: Configure AWS creds
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
+          aws-region: ${{ env.AWS_REGION }}
 
-      - name: Login to Amazon ECR
-        id: login-ecr
+      - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, tag, and push image to ECR
-        id: build-image
+      - name: Build, tag, push image
+        working-directory: app
         run: |
-          IMAGE_TAG=$(date +%s)
-          IMAGE="${{ secrets.ECR_REPOSITORY }}:$IMAGE_TAG"
-          echo "🔧 Bygger Docker image: $IMAGE"
-          docker build -t $IMAGE .
-          docker push $IMAGE
-          echo "image=$IMAGE" >> $GITHUB_OUTPUT
+          docker build -t $IMAGE_URI:$IMAGE_TAG -t $IMAGE_URI:latest .
+          docker push $IMAGE_URI:$IMAGE_TAG
+          docker push $IMAGE_URI:latest
 
-      - name: Deploy on EC2 via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_KEY }}
-          script: |
-            echo "🚀 Loggar in till ECR på EC2..."
-            aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY }}
-
-            echo "🚀 Pullar och startar container..."
-            docker pull ${{ steps.build-image.outputs.image }}
-            docker stop myapp || true
-            docker rm myapp || true
-            docker run -d -p 80:8080 --name myapp ${{ steps.build-image.outputs.image }}
-            echo "✅ Deployment klar!"
+      - name: Force new deployment in ECS
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --force-new-deployment \
+            --region "$AWS_REGION"
