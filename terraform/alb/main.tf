@@ -1,3 +1,6 @@
+# Hämta info om aktuellt AWS-konto
+data "aws_caller_identity" "current" {}
+
 resource "aws_security_group" "alb_sg" {
   name        = "${var.project_name}-alb-sg"
   description = "Allow HTTP and HTTPS"
@@ -99,19 +102,43 @@ resource "aws_ecs_task_definition" "app" {
   memory                    = 1024
   execution_role_arn        = var.ecs_execution_role_arn
 
-  container_definitions = jsonencode([
-    {
-      name      = "app"
-      image     = "${var.ecr_repository_url}:latest"
-      essential = true
-      portMappings = [
-        {
-          containerPort = 8080
-          hostPort      = 8080
-        }
-      ]
+container_definitions = jsonencode([
+  {
+    name      = "app"
+    image     = "${var.ecr_repository_url}:latest"
+    essential = true
+    portMappings = [
+      {
+        containerPort = 8080
+        hostPort      = 8080
+      }
+    ]
+    environment = [
+      { name = "SPRING_PROFILES_ACTIVE", value = "prod" },
+      { name = "API_BASE_URL", value = "https://ecs.kvartsgatan13.se/api" }
+    ]
+    secrets = [
+      {
+        name      = "DB_PASSWORD"
+        valueFrom = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/ecs-demo/db-password"
+      }
+    ]
+
+    logConfiguration = {
+      logDriver = "awslogs",
+      options = {
+        awslogs-group         = "/ecs/${var.project_name}"
+        awslogs-region        = var.aws_region
+        awslogs-stream-prefix = "ecs"
+      }
     }
-  ])
+  }
+])
+}
+
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/ecs/${var.project_name}"
+  retention_in_days = 14
 }
 
 resource "aws_security_group" "ecs_sg" {
